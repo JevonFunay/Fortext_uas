@@ -8,11 +8,9 @@ TUGAS A: DETEKSI DOKUMEN DUPLIKAT ATAU HAMPIR DUPLIKAT MENGGUNAKAN SIMHASH
 Silakan lengkapi nama dan NIM seluruh anggota kelompok di bawah ini sesuai
 Subbab 1.1 poin 8 Panduan Tugas Pemrograman Akhir:
 
-- Anggota 1 : [Isi Nama Lengkap] - [Isi NIM]
-- Anggota 2 : [Isi Nama Lengkap] - [Isi NIM]
-- Anggota 3 : [Isi Nama Lengkap] - [Isi NIM]
-- Anggota 4 : [Isi Nama Lengkap] - [Isi NIM]
-- Mata Kuliah: Forensic Text (IT9443) — Prodi Informatika, FTI UKDW
+- Anggota 1 : Jevon Christian Putra Funay - 71230966
+- Anggota 2 : Imel Rantetandung - 71231033
+- Anggota 3 : Kevin Nathanael Hariyanto - 71241150
 
 
 2. DESKRIPSI SINGKAT & KORPUS MINI

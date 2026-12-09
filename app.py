@@ -213,38 +213,293 @@ def _render_side_by_side_sentences(res: DocumentComparisonResult) -> None:
             )
 
 
+def _format_highlighted_bits_html(
+    fp_bin: str,
+    partner_bin: Optional[str] = None,
+    group_size: int = 8,
+) -> str:
+    """Merender fingerprint biner dalam blok 8-bit dengan highlight bit sama (hijau) & beda (merah)."""
+    groups_html: List[str] = []
+    has_partner = partner_bin is not None and len(partner_bin) == len(fp_bin)
+
+    for start in range(0, len(fp_bin), group_size):
+        chunk = fp_bin[start : start + group_size]
+        if not has_partner:
+            groups_html.append(
+                f'<span class="ft-fp-group ft-bit--plain">{html.escape(chunk)}</span>'
+            )
+            continue
+
+        partner_chunk = partner_bin[start : start + group_size]
+        bits_html = "".join(
+            f'<span class="{"ft-bit--same" if b == pb else "ft-bit--diff"}">{b}</span>'
+            for b, pb in zip(chunk, partner_chunk)
+        )
+        groups_html.append(f'<span class="ft-fp-group">{bits_html}</span>')
+
+    return f'<div class="ft-fp-bits">{"".join(groups_html)}</div>'
+
+
+def _render_side_by_side_fingerprints(
+    res: DocumentComparisonResult,
+    sort_by_decimal: bool = False,
+    only_matched: bool = False,
+) -> None:
+    """Menampilkan fingerprint biner & desimal Dokumen A dan B berdampingan dengan highlight kecocokan."""
+    matched_a: Dict[str, SentencePairComparison] = {
+        p.sentence_a.sentence_id: p for p in res.matched_pairs
+    }
+    matched_b: Dict[str, SentencePairComparison] = {
+        p.sentence_b.sentence_id: p for p in res.matched_pairs
+    }
+    cand_best_a: Dict[str, SentencePairComparison] = {}
+    cand_best_b: Dict[str, SentencePairComparison] = {}
+    for p in res.candidate_pairs:
+        cand_best_a.setdefault(p.sentence_a.sentence_id, p)
+        cand_best_b.setdefault(p.sentence_b.sentence_id, p)
+
+    list_a = (
+        sorted(res.sentences_a, key=lambda s: (s.fingerprint_dec, s.index))
+        if sort_by_decimal
+        else list(res.sentences_a)
+    )
+    list_b = (
+        sorted(res.sentences_b, key=lambda s: (s.fingerprint_dec, s.index))
+        if sort_by_decimal
+        else list(res.sentences_b)
+    )
+    if only_matched:
+        list_a = [s for s in list_a if s.sentence_id in matched_a]
+        list_b = [s for s in list_b if s.sentence_id in matched_b]
+
+    def _render_column(
+        title: str,
+        sentences: List[SentenceFingerprint],
+        matched_map: Dict[str, SentencePairComparison],
+        cand_map: Dict[str, SentencePairComparison],
+        is_doc_a: bool,
+    ) -> None:
+        st.markdown(title)
+        if not sentences:
+            st.info(
+                "Belum ada kalimat yang cocok pada ambang saat ini."
+                if only_matched
+                else "Dokumen kosong (0 kalimat)."
+            )
+            return
+
+        for s in sentences:
+            partner_bin: Optional[str] = None
+            if s.sentence_id in matched_map:
+                p = matched_map[s.sentence_id]
+                partner = p.sentence_b if is_doc_a else p.sentence_a
+                partner_bin = partner.fingerprint_bin
+                same_bits = res.bit_length - p.hamming_distance
+                cls = "ft-sent ft-sent--match"
+                meta = (
+                    f"{s.sentence_id}  •  Cocok dengan {partner.sentence_id} "
+                    f"({same_bits}/{res.bit_length} bit sama, selisih {p.hamming_distance} bit)"
+                )
+            elif s.sentence_id in cand_map:
+                p = cand_map[s.sentence_id]
+                partner = p.sentence_b if is_doc_a else p.sentence_a
+                partner_bin = partner.fingerprint_bin
+                cls = "ft-sent ft-sent--cand"
+                meta = (
+                    f"{s.sentence_id}  •  Kandidat tambahan dengan {partner.sentence_id} "
+                    f"(selisih {p.hamming_distance} bit)"
+                )
+            else:
+                cls = "ft-sent"
+                meta = s.sentence_id
+
+            preview = (
+                s.original_text
+                if len(s.original_text) <= 125
+                else s.original_text[:122].rstrip() + "..."
+            )
+            bits_html = _format_highlighted_bits_html(s.fingerprint_bin, partner_bin=partner_bin)
+            st.markdown(
+                f'<div class="{cls}">'
+                f'<div class="ft-sent-meta">{html.escape(meta)}</div>'
+                f'<div class="ft-fp-text">{html.escape(preview)}</div>'
+                f"{bits_html}"
+                f'<div class="ft-fp-dec">Desimal: {s.fingerprint_dec}</div>'
+                "</div>",
+                unsafe_allow_html=True,
+            )
+
+    col_a, col_b = st.columns(2)
+    with col_a:
+        _render_column(
+            f"**{res.doc_a.doc_id} — {res.doc_a.sumber}** ({len(list_a)} kalimat)",
+            list_a,
+            matched_a,
+            cand_best_a,
+            is_doc_a=True,
+        )
+    with col_b:
+        _render_column(
+            f"**{res.doc_b.doc_id} — {res.doc_b.sumber}** ({len(list_b)} kalimat)",
+            list_b,
+            matched_b,
+            cand_best_b,
+            is_doc_a=False,
+        )
+
+
+def _build_three_stage_hamming_summary_df(res: DocumentComparisonResult) -> pd.DataFrame:
+    """Menyusun tabel ringkasan tersendiri untuk 3 tahap perhitungan jarak Hamming."""
+    stage = res.shift_sort_stage
+    mode_short = "Rotasi 2-bit" if stage.shift_mode == SHIFT_MODE_CIRCULAR else "Shift Logis B>>2"
+
+    if res.is_empty_comparison:
+        min_d1 = min_d2 = min_d3 = "-"
+    else:
+        d1 = min(
+            hamming_distance(sa.fingerprint_dec, sb.fingerprint_dec)
+            for sa in res.sentences_a
+            for sb in res.sentences_b
+        )
+        d2 = min(
+            hamming_distance(sa.shifted_dec, sb.shifted_dec)
+            for sa in stage.shifted_a
+            for sb in stage.shifted_b
+        )
+        cross_adj_dists = [
+            p.hamming_distance for p in stage.sorted_adjacent_pairs if p.is_cross_document
+        ]
+        min_d1 = f"{d1} bit"
+        min_d2 = f"{d2} bit"
+        min_d3 = f"{min(cross_adj_dists)} bit" if cross_adj_dists else "-"
+
+    return pd.DataFrame(
+        [
+            {
+                "Tahap": "1. Hamming Awal (Asli)",
+                "Proses": f"Operasi XOR langsung pada fingerprint {res.bit_length}-bit asli",
+                "Total Perbandingan": f"{res.total_pairs_evaluated} pasang (Dok A × Dok B)",
+                "Pasangan Lolos Ambang": f"{res.candidate_pair_count} kandidat ({res.matched_pair_count} cocok 1-ke-1)",
+                "Jarak Min": min_d1,
+                "Kemiripan (%)": f"{res.similarity_percent:.2f}%",
+            },
+            {
+                "Tahap": "2. Hamming Ulang ke-1 (2 >> B)",
+                "Proses": f"Geser kanan 2 bit ({mode_short}), update desimal, lalu hitung ulang XOR",
+                "Total Perbandingan": f"{res.total_pairs_evaluated} pasang (Dok A × Dok B)",
+                "Pasangan Lolos Ambang": (
+                    f"{len(stage.shifted_candidate_pairs)} kandidat "
+                    f"({len(stage.shifted_matched_pairs)} cocok 1-ke-1)"
+                ),
+                "Jarak Min": min_d2,
+                "Kemiripan (%)": f"{stage.shifted_similarity_percent:.2f}%",
+            },
+            {
+                "Tahap": "3. Hamming Ulang ke-2 (Sortir & Indeks Baru)",
+                "Proses": "Sortir desimal kecil → besar, update indeks, lalu hitung ulang XOR",
+                "Total Perbandingan": (
+                    f"{len(stage.sorted_adjacent_pairs)} tetangga terurut "
+                    f"({res.total_pairs_evaluated} penuh)"
+                ),
+                "Pasangan Lolos Ambang": (
+                    f"{len(stage.sorted_cross_doc_adjacent_candidates)} tetangga lintas dok "
+                    f"({len(stage.sorted_matched_pairs)} cocok 1-ke-1)"
+                ),
+                "Jarak Min": min_d3,
+                "Kemiripan (%)": f"{stage.sorted_similarity_percent:.2f}%",
+            },
+        ]
+    )
+
+
+def _build_three_stage_pair_comparison_df(
+    res: DocumentComparisonResult,
+    fallback_top_n: int = 5,
+) -> Tuple[pd.DataFrame, bool]:
+    """
+    Menyusun tabel perbandingan angka Hamming ke-1, ke-2, dan ke-3 per pasangan kalimat.
+    Mengembalikan (DataFrame, is_fallback_closest).
+    """
+    stage = res.shift_sort_stage
+    if res.is_empty_comparison:
+        return pd.DataFrame(), False
+
+    shifted_a_by_id = {item.base.sentence_id: item for item in stage.sorted_a}
+    shifted_b_by_id = {item.base.sentence_id: item for item in stage.sorted_b}
+
+    adjacent_cross_set = set()
+    for adj in stage.sorted_adjacent_pairs:
+        if adj.is_cross_document:
+            id1 = adj.entry_prev.shifted.base.sentence_id
+            id2 = adj.entry_curr.shifted.base.sentence_id
+            if adj.entry_prev.side == "A":
+                adjacent_cross_set.add((id1, id2))
+            else:
+                adjacent_cross_set.add((id2, id1))
+
+    candidate_keys = set()
+    for p in res.candidate_pairs:
+        candidate_keys.add((p.sentence_a.sentence_id, p.sentence_b.sentence_id))
+    for p in stage.shifted_candidate_pairs:
+        candidate_keys.add((p.sentence_a.base.sentence_id, p.sentence_b.base.sentence_id))
+
+    sent_a_by_id = {s.sentence_id: s for s in res.sentences_a}
+    sent_b_by_id = {s.sentence_id: s for s in res.sentences_b}
+
+    is_fallback = False
+    if candidate_keys:
+        selected_pairs = sorted(
+            candidate_keys,
+            key=lambda k: (
+                hamming_distance(sent_a_by_id[k[0]].fingerprint_dec, sent_b_by_id[k[1]].fingerprint_dec),
+                sent_a_by_id[k[0]].index,
+                sent_b_by_id[k[1]].index,
+            ),
+        )
+    else:
+        is_fallback = True
+        all_scored = [
+            (
+                hamming_distance(sa.fingerprint_dec, sb.fingerprint_dec),
+                sa.index,
+                sb.index,
+                sa.sentence_id,
+                sb.sentence_id,
+            )
+            for sa in res.sentences_a
+            for sb in res.sentences_b
+        ]
+        all_scored.sort()
+        selected_pairs = [(row[3], row[4]) for row in all_scored[:fallback_top_n]]
+
+    rows = []
+    for id_a, id_b in selected_pairs:
+        sa = sent_a_by_id[id_a]
+        sb = sent_b_by_id[id_b]
+        sh_a = shifted_a_by_id[id_a]
+        sh_b = shifted_b_by_id[id_b]
+        d1 = hamming_distance(sa.fingerprint_dec, sb.fingerprint_dec)
+        d2 = hamming_distance(sh_a.shifted_dec, sh_b.shifted_dec)
+        d3 = d2  # Nilai XOR setelah sortir tetap berasal dari fingerprint hasil 2 >> B pada indeks baru.
+        rows.append(
+            {
+                "ID A": id_a,
+                "ID B": id_b,
+                "Indeks Baru (A / B)": f"#{sh_a.sorted_index} / #{sh_b.sorted_index}",
+                "Hamming ke-1 (Asli)": d1,
+                "Hamming ke-2 (2 >> B)": d2,
+                "Hamming ke-3 (Sortir)": d3,
+                "Bersebelahan Saat Disortir": "Ya" if (id_a, id_b) in adjacent_cross_set else "Tidak",
+                "Status": "Lolos Ambang" if not is_fallback else f"Terdekat (di atas ambang)",
+            }
+        )
+    return pd.DataFrame(rows), is_fallback
+
+
 def _render_shift_and_sort_stage(res: DocumentComparisonResult) -> None:
-    """Merender rincian lengkap Langkah 14 (2 >> B) dan Langkah 15 (Sortir Desimal + Update Indeks)."""
+    """Merender rincian lengkap 3× perhitungan Hamming: 2 >> B dan Sortir Desimal + Update Indeks."""
     stage = res.shift_sort_stage
     mode_label = SHIFT_MODE_LABELS[stage.shift_mode]
-
-    st.markdown(
-        render_kpi_strip_html(
-            [
-                (
-                    "Tahap 1 — Fingerprint Asli",
-                    f"{res.similarity_percent:.2f}%",
-                    f"{res.matched_pair_count} cocok 1-ke-1 ({res.candidate_pair_count} kandidat)",
-                ),
-                (
-                    f"Tahap 2 — Shift {stage.shift_bits}>>B",
-                    f"{stage.shifted_similarity_percent:.2f}%",
-                    f"{len(stage.shifted_matched_pairs)} cocok 1-ke-1 ({len(stage.shifted_candidate_pairs)} kandidat)",
-                ),
-                (
-                    "Tahap 3 — Tetangga Terurut",
-                    f"{len(stage.sorted_cross_doc_adjacent_candidates)} pasang",
-                    f"Lintas dokumen lolos ambang dari {len(stage.sorted_adjacent_pairs)} tetangga",
-                ),
-                (
-                    "Tahap 3 — Penuh Indeks Baru",
-                    f"{stage.sorted_similarity_percent:.2f}%",
-                    f"{len(stage.sorted_matched_pairs)} cocok 1-ke-1 ({len(stage.sorted_all_candidate_pairs)} kandidat)",
-                ),
-            ]
-        ),
-        unsafe_allow_html=True,
-    )
 
     if stage.shift_mode == SHIFT_MODE_CIRCULAR:
         st.info(
@@ -263,6 +518,17 @@ def _render_shift_and_sort_stage(res: DocumentComparisonResult) -> None:
     if res.is_empty_comparison:
         st.warning("Salah satu atau kedua dokumen kosong (0 kalimat), sehingga tabel Shift 2>>B & Sortir Indeks kosong.")
         return
+
+    # --- TABEL PERBANDINGAN NILAI HAMMING KE-1 VS KE-2 VS KE-3 PER PASANGAN ---
+    st.markdown("#### Perbandingan Jarak Hamming ke-1 vs ke-2 vs ke-3 per Pasangan Kalimat")
+    pair_3stage_df, is_fallback = _build_three_stage_pair_comparison_df(res)
+    if is_fallback:
+        st.caption(
+            f"Belum ada pasangan yang memenuhi `{res.threshold_rule}`, sehingga ditampilkan 5 pasangan terdekat sebagai contoh perbandingan 3 tahap Hamming."
+        )
+    st.dataframe(pair_3stage_df, width="stretch", hide_index=True)
+
+    st.divider()
 
     # --- 2 SHIFT KE KANAN (2 >> B) ---
     st.markdown("#### Operasi 2 Shift ke Kanan (`2 >> B`), Update Desimal & Hitung Ulang Hamming")
@@ -713,16 +979,30 @@ def main() -> None:
 
         st.markdown(
             render_section_header_html(
+                "fingerprint",
+                "Tahapan 3× Perhitungan Jarak Hamming",
+                f"Gambaran alur 3 kali perhitungan jarak Hamming (Aturan aktif: {res.threshold_rule}) — mulai dari fingerprint asli, setelah 2 shift kanan (2 >> B), hingga setelah sortir desimal & update indeks.",
+            ),
+            unsafe_allow_html=True,
+        )
+        st.dataframe(
+            _build_three_stage_hamming_summary_df(res),
+            width="stretch",
+            hide_index=True,
+        )
+
+        st.markdown(
+            render_section_header_html(
                 "compare",
                 "Detail Hasil Perbandingan",
-                "Pilih tampilan: pasangan mirip (XOR), baca artikel berdampingan, tabel fingerprint, atau Shift 2>>B & Sortir Indeks.",
+                "Pilih tampilan: pasangan mirip (XOR), baca artikel berdampingan, fingerprint berdampingan, atau rincian Shift 2>>B & Sortir Indeks.",
             ),
             unsafe_allow_html=True,
         )
         view_labels = {
             "pairs": f"Pasangan Kalimat Mirip ({res.candidate_pair_count})",
             "side_by_side": "Baca Artikel Berdampingan (Highlight)",
-            "fingerprints": f"Tabel Fingerprint ({res.bit_length}-bit)",
+            "fingerprints": f"Fingerprint Berdampingan ({res.bit_length}-bit)",
             "shift_sort": "Shift 2>>B & Sortir Indeks",
         }
         view_mode = st.radio(
@@ -786,23 +1066,38 @@ def main() -> None:
             _render_side_by_side_sentences(res)
 
         elif view_mode == "fingerprints":
-            fp_choice = st.radio(
-                "Pilih dokumen:",
-                options=["Dokumen A", "Dokumen B"],
-                horizontal=True,
-                key="radio_fp_doc",
+            st.caption(
+                "Kartu hijau = cocok 1-ke-1 • Kartu kuning = kandidat tambahan • "
+                "Pada kartu cocok, bit hijau = sama dengan pasangannya dan bit merah = berbeda."
             )
-            target_sentences = res.sentences_a if fp_choice == "Dokumen A" else res.sentences_b
-            if target_sentences:
-                if sort_by_decimal:
-                    st.caption("Diurutkan berdasarkan nilai desimal fingerprint menaik.")
-                st.dataframe(
-                    _build_fingerprint_df(target_sentences, sort_by_decimal=sort_by_decimal),
-                    width="stretch",
-                    hide_index=True,
+            only_matched_fp = st.checkbox(
+                f"Hanya tampilkan kalimat yang cocok 1-ke-1 ({res.matched_pair_count} pasang)",
+                value=False,
+                key="only_matched_fp",
+            )
+            if sort_by_decimal:
+                st.caption("Diurutkan berdasarkan nilai desimal fingerprint menaik.")
+            _render_side_by_side_fingerprints(
+                res,
+                sort_by_decimal=sort_by_decimal,
+                only_matched=only_matched_fp,
+            )
+            with st.expander("Lihat versi tabel data (Dokumen A & B)"):
+                fp_choice = st.radio(
+                    "Pilih dokumen:",
+                    options=["Dokumen A", "Dokumen B"],
+                    horizontal=True,
+                    key="radio_fp_doc",
                 )
-            else:
-                st.info("Dokumen yang dipilih kosong (0 kalimat).")
+                target_sentences = res.sentences_a if fp_choice == "Dokumen A" else res.sentences_b
+                if target_sentences:
+                    st.dataframe(
+                        _build_fingerprint_df(target_sentences, sort_by_decimal=sort_by_decimal),
+                        width="stretch",
+                        hide_index=True,
+                    )
+                else:
+                    st.info("Dokumen yang dipilih kosong (0 kalimat).")
 
         else:
             _render_shift_and_sort_stage(res)

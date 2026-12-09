@@ -552,6 +552,51 @@ def build_theme_css(theme: ThemePalette) -> str:
     .ft-sent--match .ft-sent-meta {{ color: var(--ft-success); }}
     .ft-sent--cand .ft-sent-meta {{ color: var(--ft-warning); }}
 
+    /* Tampilan sidik jari biner berdampingan dengan highlight bit sama/beda */
+    .ft-fp-text {{
+        font-size: 0.84rem;
+        color: var(--ft-text-muted);
+        line-height: 1.45;
+        margin-bottom: 0.45rem;
+    }}
+    .ft-fp-bits {{
+        font-family: var(--ft-font-mono);
+        font-size: 0.78rem;
+        line-height: 1.65;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem 0.45rem;
+        background-color: var(--ft-surface);
+        border: 1px solid var(--ft-border);
+        border-radius: 8px;
+        padding: 0.45rem 0.6rem;
+        margin-bottom: 0.35rem;
+    }}
+    .ft-fp-group {{
+        white-space: nowrap;
+        letter-spacing: 0.03em;
+    }}
+    .ft-bit--same {{
+        color: var(--ft-success);
+        font-weight: 600;
+    }}
+    .ft-bit--diff {{
+        background-color: rgba(220, 38, 38, 0.16);
+        color: #B91C1C;
+        font-weight: 700;
+        border-radius: 3px;
+        padding: 0 2px;
+    }}
+    .ft-bit--plain {{
+        color: var(--ft-text);
+    }}
+    .ft-fp-dec {{
+        font-family: var(--ft-font-mono);
+        font-size: 0.75rem;
+        color: var(--ft-text-muted);
+        word-break: break-all;
+    }}
+
     /* Kotak judul bagian */
     .ft-section-title {{
         font-family: var(--ft-font-head);
