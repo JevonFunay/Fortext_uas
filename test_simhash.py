@@ -8,6 +8,7 @@ Menjalankan pengujian:
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -17,16 +18,21 @@ from comparison import (
     CorpusDocument,
     compare_all_document_pairs,
     compare_documents,
-    match_one_to_one,
+    passes_threshold,
 )
 from prepare_corpus import CLEAN_CORPUS_DIR, PROJECT_DIR, load_clean_corpus
 from simhash_core import (
     BIT_LENGTH_DEFAULT,
+    SHIFT_MODE_CIRCULAR,
+    SHIFT_MODE_LOGICAL,
+    apply_right_shift,
     build_document_fingerprints,
     compute_hamming_details,
     compute_sentence_simhash,
-    deterministic_hash_64bit,
+    count_set_bits,
     hamming_distance,
+    shift_right_bits,
+    sort_and_reindex_fingerprints,
 )
 from text_processing import create_shingles, normalize_text, segment_sentences
 
@@ -65,7 +71,7 @@ class TestSimhashAndComparison(unittest.TestCase):
 
         outputs = []
         for seed in ("1", "42", "999999"):
-            env = {"PYTHONHASHSEED": seed}
+            env = {**os.environ, "PYTHONHASHSEED": seed}
             proc = subprocess.run(
                 [sys.executable, "-c", code],
                 cwd=str(PROJECT_DIR),
@@ -143,11 +149,18 @@ class TestSimhashAndComparison(unittest.TestCase):
     def test_same_document_comparison_handled(self) -> None:
         """Membandingkan dua dokumen yang sama ditandai is_same_document dan menghasilkan 100%."""
         docs = load_clean_corpus()
-        res = compare_documents(docs[0], docs[0], threshold=0)
-        self.assertTrue(res.is_same_document)
-        self.assertEqual(res.matched_pair_count, res.total_sentences_a)
-        self.assertAlmostEqual(res.similarity_percent, 100.0, places=4)
-        self.assertTrue(all(p.hamming_distance == 0 for p in res.matched_pairs))
+        # Mode baku "<" dengan K=1 menerima jarak 0 (< 1).
+        res_lt = compare_documents(docs[0], docs[0], threshold=1, threshold_operator="<")
+        self.assertTrue(res_lt.is_same_document)
+        self.assertEqual(res_lt.matched_pair_count, res_lt.total_sentences_a)
+        self.assertAlmostEqual(res_lt.similarity_percent, 100.0, places=4)
+        self.assertTrue(all(p.hamming_distance == 0 for p in res_lt.matched_pairs))
+
+        # Mode inklusif "<=" dengan K=0 juga menerima jarak 0 (<= 0).
+        res_le = compare_documents(docs[0], docs[0], threshold=0, threshold_operator="<=")
+        self.assertTrue(res_le.is_same_document)
+        self.assertEqual(res_le.matched_pair_count, res_le.total_sentences_a)
+        self.assertAlmostEqual(res_le.similarity_percent, 100.0, places=4)
 
     def test_corpus_five_documents_ten_unique_pairs(self) -> None:
         """Korpus 5 dokumen harus menghasilkan 10 pasangan unik dan D1/D3/D5 identik (100%)."""
@@ -197,6 +210,90 @@ class TestSimhashAndComparison(unittest.TestCase):
         sents = segment_sentences(sample)
         self.assertEqual(len(sents), 2)
         self.assertIn("harianjogja.com", sents[1])
+
+    def test_step14_right_shift_circular_and_logical(self) -> None:
+        """Langkah 14: 2 shift ke kanan (circular dan logical) memperbarui biner, desimal, & Hamming."""
+        # Uji nilai 8-bit sederhana: 0b10110011 = 179
+        # Circular right shift 2 bit -> '11' pindah ke depan -> 0b11101100 = 236
+        circ_bin, circ_dec = shift_right_bits(
+            0b10110011, shift_bits=2, bit_length=8, shift_mode=SHIFT_MODE_CIRCULAR
+        )
+        self.assertEqual(circ_bin, "11101100")
+        self.assertEqual(circ_dec, 0b11101100)
+
+        # Logical right shift 2 bit -> '00' di depan, 2 LSB dibuang -> 0b00101100 = 44
+        log_bin, log_dec = shift_right_bits(
+            0b10110011, shift_bits=2, bit_length=8, shift_mode=SHIFT_MODE_LOGICAL
+        )
+        self.assertEqual(log_bin, "00101100")
+        self.assertEqual(log_dec, 0b10110011 >> 2)
+
+        # Invariansi Hamming untuk rotasi 2 bit pada 2 fingerprint berbeda:
+        fp_a, fp_b = 0b10110011, 0b10110000  # beda 2 bit di 2 LSB
+        _, rot_a = shift_right_bits(fp_a, shift_bits=2, bit_length=8, shift_mode=SHIFT_MODE_CIRCULAR)
+        _, rot_b = shift_right_bits(fp_b, shift_bits=2, bit_length=8, shift_mode=SHIFT_MODE_CIRCULAR)
+        self.assertEqual(hamming_distance(rot_a, rot_b), hamming_distance(fp_a, fp_b))
+
+        # Pada shift logis, 2 LSB yang berbeda ikut tergeser keluar -> Hamming turun dari 2 menjadi 0.
+        _, shf_a = shift_right_bits(fp_a, shift_bits=2, bit_length=8, shift_mode=SHIFT_MODE_LOGICAL)
+        _, shf_b = shift_right_bits(fp_b, shift_bits=2, bit_length=8, shift_mode=SHIFT_MODE_LOGICAL)
+        self.assertEqual(hamming_distance(fp_a, fp_b), 2)
+        self.assertEqual(hamming_distance(shf_a, shf_b), 0)
+
+    def test_step15_sort_reindex_and_recompute_hamming(self) -> None:
+        """Langkah 15: sortir desimal kecil->tinggi, update indeks 1..N, dan hitung ulang Hamming."""
+        docs = load_clean_corpus()
+        # Bandingkan D1 vs D3 (identik) -> setelah 2 >> B dan sortir gabungan,
+        # tiap pasangan identik harus bersebelahan dengan jarak Hamming 0!
+        res = compare_documents(
+            docs[0],
+            docs[2],
+            threshold=4,
+            threshold_operator="<",
+            shift_mode=SHIFT_MODE_CIRCULAR,
+        )
+        stage = res.shift_sort_stage
+
+        # Nilai desimal pada sorted_a, sorted_b, dan combined_sorted harus terurut naik (kecil -> tinggi).
+        decs_a = [s.shifted_dec for s in stage.sorted_a]
+        decs_b = [s.shifted_dec for s in stage.sorted_b]
+        decs_combined = [e.shifted.shifted_dec for e in stage.combined_sorted]
+        self.assertEqual(decs_a, sorted(decs_a))
+        self.assertEqual(decs_b, sorted(decs_b))
+        self.assertEqual(decs_combined, sorted(decs_combined))
+
+        # Indeks baru harus berurutan 1..N.
+        self.assertEqual([s.sorted_index for s in stage.sorted_a], list(range(1, len(stage.sorted_a) + 1)))
+        self.assertEqual([e.combined_index for e in stage.combined_sorted], list(range(1, len(stage.combined_sorted) + 1)))
+
+        # Semua 6 kalimat identik D1 & D3 harus muncul sebagai tetangga lintas-dokumen berjarak 0.
+        self.assertEqual(len(stage.sorted_cross_doc_adjacent_candidates), 6)
+        self.assertTrue(all(p.hamming_distance == 0 for p in stage.sorted_cross_doc_adjacent_candidates))
+        self.assertAlmostEqual(stage.shifted_similarity_percent, 100.0, places=4)
+        self.assertAlmostEqual(stage.sorted_similarity_percent, 100.0, places=4)
+
+        # Pastikan fungsi apply_right_shift + sort_and_reindex_fingerprints langsung juga bekerja konsisten.
+        fps = build_document_fingerprints("D1", docs[0].text)
+        shifted = apply_right_shift(fps, shift_bits=2, shift_mode=SHIFT_MODE_LOGICAL)
+        reindexed = sort_and_reindex_fingerprints(shifted)
+        self.assertEqual([x.sorted_index for x in reindexed], list(range(1, len(fps) + 1)))
+        self.assertEqual([x.shifted_dec for x in reindexed], sorted(x.shifted_dec for x in shifted))
+
+    def test_step16_threshold_operator_and_custom_bit_lengths(self) -> None:
+        """Langkah 16 & 9: operator '<' vs '<=', count_set_bits, dan dimensi vektor b (32/64/128)."""
+        self.assertTrue(passes_threshold(3, 4, "<"))
+        self.assertFalse(passes_threshold(4, 4, "<"))
+        self.assertTrue(passes_threshold(4, 4, "<="))
+        self.assertFalse(passes_threshold(5, 4, "<="))
+        self.assertEqual(count_set_bits(0b1010110), 4)
+
+        docs = load_clean_corpus()
+        for b in (32, 64, 128):
+            res = compare_documents(docs[0], docs[2], threshold=4, threshold_operator="<", bit_length=b)
+            self.assertEqual(res.bit_length, b)
+            self.assertTrue(all(len(s.fingerprint_bin) == b for s in res.sentences_a))
+            self.assertTrue(all(len(s.shifted_bin) == b for s in res.shift_sort_stage.shifted_a))
+            self.assertAlmostEqual(res.similarity_percent, 100.0, places=4)
 
 
 if __name__ == "__main__":

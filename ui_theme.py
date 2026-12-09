@@ -32,12 +32,19 @@ APP_CONFIG: Dict[str, object] = {
         "objektif — bukan vonis plagiarisme."
     ),
     "default_theme": "Navy Editorial",
-    "default_threshold": 3,
-    # Preset ketelitian untuk pengguna biasa (Label, nilai K, penjelasan singkat)
-    "threshold_presets": [
-        ("Identik", 0, "Hanya mencocokkan kalimat dengan sidik jari 100% sama persis (0 bit berbeda)."),
-        ("Standar", 3, "Standar Simhash 64-bit — toleransi beda sangat kecil (maks. 3 dari 64 bit)."),
-        ("Longgar", 10, "Menangkap kalimat bertopik sama yang susunan katanya agak berbeda (maks. 10 bit)."),
+    "default_threshold": 4,
+    "default_threshold_operator": "<",
+    # Preset ketelitian untuk aturan "< K" (sesuai Langkah 16 PDF: kurang dari nilai ambang)
+    "threshold_presets_lt": [
+        ("Identik", 1, "Jarak Hamming < 1 — hanya mencocokkan kalimat 100% identik (0 bit berbeda)."),
+        ("Standar", 4, "Jarak Hamming < 4 (0–3 bit berbeda) — standar Simhash 64-bit."),
+        ("Longgar", 11, "Jarak Hamming < 11 (0–10 bit berbeda) — menangkap kalimat bertopik sama yang susunan katanya agak berbeda."),
+    ],
+    # Preset ketelitian untuk aturan "<= K" (opsi inklusif)
+    "threshold_presets_le": [
+        ("Identik", 0, "Jarak Hamming <= 0 — hanya mencocokkan kalimat 100% identik (0 bit berbeda)."),
+        ("Standar", 3, "Jarak Hamming <= 3 (0–3 bit berbeda) — standar Simhash 64-bit."),
+        ("Longgar", 10, "Jarak Hamming <= 10 (0–10 bit berbeda) — menangkap kalimat bertopik sama yang susunan katanya agak berbeda."),
     ],
 }
 
@@ -608,18 +615,18 @@ def render_how_it_works_html() -> str:
     steps = [
         (
             "Langkah 1",
-            "Pisahkan Isi Berita",
-            "Judul, tanggal, dan nama penulis dipisahkan otomatis ke folder bersih agar hanya isi kalimat berita yang dibandingkan.",
+            "Pisahkan Isi & Segmentasi",
+            "Metadata dipisahkan ke folder bersih, teks diubah ke huruf kecil, lalu dipecah menjadi kalimat ber-ID (mis. D1-K1).",
         ),
         (
             "Langkah 2",
-            "Buat Sidik Jari 64-Bit",
-            "Setiap kalimat diberi kode (mis. D1-K1) lalu diringkas menjadi 64 angka 0 dan 1 (Simhash berbasis SHA-256).",
+            "Vektor TF & Sidik Jari b-Bit",
+            "Tiap shingle dihitung TF & hash SHA-256 b-bit, diakumulasi (+TF / -TF), lalu dibentuk fingerprint biner & desimal.",
         ),
         (
             "Langkah 3",
-            "Hitung Selisih & Persentase",
-            "Jarak Hamming menghitung berapa bit yang berbeda (0 = kembar persis). Pencocokan 1-ke-1 mencegah kalimat dihitung ganda.",
+            "XOR, Shift 2-Bit & Sortir",
+            "Jarak Hamming dihitung via XOR, diikuti 2 shift kanan (2 >> B), sortir desimal & update indeks, serta persentase kemiripan 1-ke-1.",
         ),
     ]
     cards = "".join(

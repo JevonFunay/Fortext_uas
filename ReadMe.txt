@@ -1,25 +1,29 @@
 ================================================================================
-TUGAS A FORENSIC TEXT
-DETEKSI DOKUMEN DUPLIKAT ATAU HAMPIR DUPLIKAT MENGGUNAKAN SIMHASH
+TUGAS PEMROGRAMAN AKHIR FORENSIC TEXT (IT9443)
+TUGAS A: DETEKSI DOKUMEN DUPLIKAT ATAU HAMPIR DUPLIKAT MENGGUNAKAN SIMHASH
 ================================================================================
 
-1. IDENTITAS KELOMPOK
+1. IDENTITAS KELOMPOK (WAJIB DIISI SEBELUM DIKUMPULKAN KE ECLASS)
 --------------------------------------------------------------------------------
-Silakan isi nama dan NIM seluruh anggota kelompok di bawah ini sebelum dikumpulkan:
+Silakan lengkapi nama dan NIM seluruh anggota kelompok di bawah ini sesuai
+Subbab 1.1 poin 8 Panduan Tugas Pemrograman Akhir:
 
 - Anggota 1 : [Isi Nama Lengkap] - [Isi NIM]
 - Anggota 2 : [Isi Nama Lengkap] - [Isi NIM]
 - Anggota 3 : [Isi Nama Lengkap] - [Isi NIM]
 - Anggota 4 : [Isi Nama Lengkap] - [Isi NIM]
-- Kelas     : [Isi Kelas / Mata Kuliah]
+- Mata Kuliah: Forensic Text (IT9443) — Prodi Informatika, FTI UKDW
 
 
-2. DESKRIPSI SINGKAT & KORPUS
+2. DESKRIPSI SINGKAT & KORPUS MINI
 --------------------------------------------------------------------------------
-Program ini mengimplementasikan algoritma Simhash 64-bit dari nol (tanpa library
-Simhash eksternal, tanpa machine learning, tanpa embedding, dan tanpa API berbayar)
-untuk membandingkan kemiripan teks antardokumen pada korpus lima artikel web
-mengenai klarifikasi klaim Sri Sultan Hamengkubuwono X menghentikan program MBG:
+Program ini mengimplementasikan algoritma Simhash dari nol (tanpa library Simhash
+eksternal, tanpa machine learning, tanpa embedding, dan tanpa API berbayar) sesuai
+seluruh 17 ketentuan teknis Tugas A pada Panduan Tugas Pemrograman Akhir IT9443,
+termasuk Bonus 5% perhitungan persentase kemiripan berbasis pasangan kalimat.
+
+Korpus mini terdiri dari 5 dokumen berita/klarifikasi hoaks (.txt) mengenai klaim
+Sri Sultan Hamengkubuwono X menghentikan program MBG di DIY:
 
 - D1 : dokumen1.txt — Pemprov Jateng (Tim.Padhang, 23 November 2026)
 - D2 : dokumen2.txt — Tirto (Tim Riset Tirto, 20 Nov 2026 14:00 WIB)
@@ -27,44 +31,49 @@ mengenai klarifikasi klaim Sri Sultan Hamengkubuwono X menghentikan program MBG:
 - D4 : dokumen4.txt — Detik / detikJogja (Aditya Mardiastuti, 20 Nov 2026)
 - D5 : dokumen5.txt — Komdigi (20 November 2026)
 
-Catatan Penting:
-- Dokumen asli (`dokumen1.txt` s.d. `dokumen5.txt`) TIDAK diubah.
-- Hasil pemisahan metadata (judul, subjudul, penulis, redaktur, tanggal, kategori)
-  dan elemen non-isi situs (`Penjelasan:`, `Penelusuran Fakta`, `Kesimpulan`,
-  `Klarifikasi Hoaks • Hoaks•`) disimpan terpisah di folder `korpus_bersih/`
-  beserta berkas `korpus_bersih/metadata_korpus.json`.
-- Seluruh lima file .txt asli terbaca utuh (UTF-8), namun tidak mencantumkan
-  URL artikel di dalam file .txt aslinya, dan `dokumen5.txt` tidak mencantumkan
-  nama penulis secara eksplisit.
+Catatan Korpus:
+- Lima dokumen asli (`dokumen1.txt` s.d. `dokumen5.txt`) tetap dipertahankan utuh
+  dan TIDAK diubah.
+- Hasil pemisahan metadata header (judul, subjudul, penulis, redaktur, tanggal,
+  kategori) dan elemen non-isi situs (`Penjelasan:`, `Penelusuran Fakta`,
+  `Kesimpulan`, `Klarifikasi Hoaks • Hoaks•`) disimpan terpisah pada folder
+  `korpus_bersih/` beserta `korpus_bersih/metadata_korpus.json`.
 - Hasil program menunjukkan tingkat kemiripan teks berdasarkan Simhash, BUKAN
-  vonis bahwa penerbit melakukan plagiarisme.
+  vonis plagiarisme terhadap penerbit.
 
 
 3. STRUKTUR PROYEK
 --------------------------------------------------------------------------------
-ForText_UAS/
+Fortext_uas/
 ├── .streamlit/config.toml          # Konfigurasi tema dasar Streamlit (Navy Editorial)
-├── dokumen1.txt ... dokumen5.txt   # Dokumen korpus asli (tidak diubah)
+├── dokumen1.txt ... dokumen5.txt   # 5 dokumen korpus asli (tidak diubah)
 ├── korpus_bersih/                  # Teks isi bersih dan metadata terpisah
 │   ├── dokumen1.txt ... dokumen5.txt
 │   └── metadata_korpus.json
 ├── text_processing.py              # Pembersihan metadata, normalisasi, segmentasi, shingling
-├── simhash_core.py                 # Implementasi Simhash 64-bit (SHA-256) & jarak Hamming
-├── comparison.py                   # Perbandingan 2 dokumen, pencocokan 1-ke-1, & 10 pasangan
+├── simhash_core.py                 # Simhash b-bit (SHA-256), XOR, 2>>B shift, sortir & re-indeks
+├── comparison.py                   # Perbandingan 2 dokumen, Langkah 12–17, & 10 pasangan unik
 ├── prepare_corpus.py               # Skrip pembuat folder korpus_bersih/ dari dokumen asli
-├── ui_theme.py                     # Token desain, palet tema warna, ikon SVG & konfigurasi UI
-├── app.py                          # Antarmuka web Streamlit
-├── test_simhash.py                 # Pengujian otomatis (unittest)
+├── ui_theme.py                     # Token desain, palet tema warna, ikon SVG & preset UI
+├── app.py                          # Antarmuka web interaktif Streamlit
+├── test_simhash.py                 # 11 pengujian otomatis (unittest)
 ├── requirements.txt                # Daftar pustaka Python yang diperlukan
 └── ReadMe.txt                      # Dokumen panduan ini
+
+Catatan Pengarsipan (.zip / .rar untuk eClass):
+Saat mengarsipkan proyek untuk diunggah ke eClass, cukup sertakan seluruh berkas
+di atas dan JANGAN mengikutsertakan folder lingkungan/cache lokal seperti `.venv/`,
+`.git/`, `__pycache__/`, atau `.gemini/`.
 
 
 4. CARA INSTALASI
 --------------------------------------------------------------------------------
-Prasyarat: Python 3.10 atau lebih baru.
+Prasyarat: Python 3.9 atau lebih baru (direkomendasikan Python 3.10–3.12).
 
-1) Buka terminal / PowerShell di folder proyek `ForText_UAS`.
-2) (Opsional) Buat dan aktifkan virtual environment jika diinginkan.
+1) Buka terminal / PowerShell di folder proyek.
+2) (Opsional) Buat dan aktifkan virtual environment:
+   - macOS / Linux : `python3 -m venv .venv && source .venv/bin/activate`
+   - Windows       : `python -m venv .venv && .venv\Scripts\activate`
 3) Pasang dependensi dengan perintah:
 
        python -m pip install -r requirements.txt
@@ -80,79 +89,91 @@ b) Menjalankan aplikasi antarmuka Streamlit:
 
        python -m streamlit run app.py
 
+   (Jika memakai virtual environment `.venv` tanpa mengaktifkannya terlebih dahulu
+   di macOS/Linux: `.venv/bin/python -m streamlit run app.py`.)
+
    Catatan: Jangan menjalankan dengan `python app.py` saja karena Streamlit
-   membutuhkan runner server web. Jika tidak sengaja menjalankan `python app.py`,
-   program akan menampilkan pengingat perintah yang benar.
-   Setelah berjalan, buka tautan lokal yang tampil di terminal (umumnya
-   http://localhost:8501) pada peramban (browser).
+   membutuhkan runner server web. Setelah berjalan, buka tautan lokal yang tampil
+   di terminal (umumnya http://localhost:8501) pada browser.
 
-   Fitur utama & kemudahan kustomisasi pada antarmuka (3 tab):
-   - Tab 1 (Bandingkan 2 Dokumen): pilih 2 dokumen (termasuk opsi uji kosong D0),
-     kartu kesimpulan visual bahasa awam + bar progres, 4 KPI ringkas, serta
-     pilihan tampilan Pasangan Kalimat Mirip / Baca Artikel Berdampingan /
-     Tabel Kalimat & Fingerprint Biner-Desimal, ditambah rumus persentase.
-   - Tab 2 (Semua 10 Pasangan): ringkasan kategori, tabel 10 pasangan unik
-     berbaris progres, dan matriks kemiripan 5x5 berwarna.
-   - Tab 3 (Korpus & Cara Kerja): daftar 5 dokumen, pembanding teks asli vs
-     bersih, inspeksi langkah Simhash per kalimat, dan catatan konfirmasi dosen.
-   - Kustomisasi mudah: ubah preset ketelitian (Identik/Standar/Longgar) langsung
-     di sidebar, ganti Tema Warna (Navy Editorial, Cobalt Modern, Emerald Tenang,
-     Monokrom Swiss) dan batas kategori dari menu "Kustomisasi Tampilan & Kategori",
-     atau edit token desain secara terpusat pada `ui_theme.py` dan `.streamlit/config.toml`.
+   Ringkasan fitur pada antarmuka (3 tab):
+   - Tab 1 (Bandingkan 2 Dokumen):
+     * Pilih 2 dokumen korpus (termasuk opsi Dokumen Uji Kosong D0).
+     * Kartu kesimpulan visual, bar progres, dan 4 metrik KPI ringkas.
+     * 4 mode tampilan detail:
+       1) Pasangan Kalimat Mirip (jarak Hamming, kemiripan bit %, status 1-ke-1,
+          dan hasil XOR biner).
+       2) Baca Artikel Berdampingan dengan penanda warna lembut.
+       3) Tabel Fingerprint b-bit (biner & desimal presisi penuh).
+       4) Langkah 14 & 15: Operasi 2 Shift Kanan (`2 >> B`), Update Desimal,
+          Sortir Kecil->Tinggi, Update Indeks, & Hitung Ulang Jarak Hamming
+          (tetangga berdekatan tabel terurut maupun penuh Dok A x Dok B).
+   - Tab 2 (Semua 10 Pasangan):
+     * Ringkasan 10 pasangan unik C(5, 2) lengkap dengan jumlah tetangga Langkah 15
+       dan matriks kemiripan 5x5 berwarna.
+   - Tab 3 (Korpus & Inspeksi Simhash):
+     * Daftar 5 dokumen korpus, pembanding teks asli vs bersih, serta inspeksi
+       penuh 1 kalimat (Langkah 4–14: normalisasi, shingle, TF, hash desimal &
+       biner, vektor akumulasi v, fingerprint asli, dan hasil `2 >> B`).
+   - Pengaturan Sidebar:
+     * Aturan ambang Langkah 16 (`< K` baku sesuai PDF, atau `<= K`) + preset cepat.
+     * Mode shingle (`Unigram` sesuai Langkah 6 / `Unigram + Bigram` sesuai Langkah 9).
+     * Mode shift `2 >> B` (`Rotasi Kanan 2-bit / Circular` baku atau `Shift Logis`).
+     * Kustomisasi dimensi vektor `b` (32 / 64 / 128 bit), tema warna, dan batas kategori.
 
-c) Menjalankan pengujian otomatis (unit test):
+c) Menjalankan pengujian otomatis (11 unit test, kompatibel Python 3.9+):
 
        python -m unittest test_simhash.py -v
 
 
-6. PENJELASAN ALGORITMA SIMHASH YANG DIIMPLEMENTASIKAN
+6. PEMETAAN PEMENUHAN 17 LANGKAH PANDUAN TUGAS A (SUBBAB 1.3)
 --------------------------------------------------------------------------------
-Program menjalankan 13 langkah berikut secara transparan di `text_processing.py`,
-`simhash_core.py`, dan `comparison.py`:
+1–2. Korpus mini 5 dokumen `.txt` dari situs web (`dokumen1.txt`–`dokumen5.txt`).
+3.   Program membandingkan 2 dokumen (serta seluruh 10 pasangan) dengan Simhash.
+4.   Normalisasi teks: seluruh huruf diubah menjadi huruf kecil (`normalize_text`),
+     tanpa stemming dan tanpa penghapusan stopword.
+5.   Segmentasi kalimat (`segment_sentences`) menjaga keutuhan tanda kutip serta
+     domain situs (`harianjogja.com`), dan memberi ID unik (`D1-K1`, `D1-K2`, ...).
+6.   Pembentukan shingle per kalimat ukuran unigram/token `[a-z0-9]+` (baku),
+     disertai opsi `Unigram + Bigram` (merujuk penyebutan pada Langkah 9 PDF).
+7.   Hash unik deterministik dalam desimal memakai SHA-256 yang dipotong `b` bit
+     (`deterministic_hash_64bit`), konsisten antar proses meskipun `PYTHONHASHSEED`
+     berubah.
+8.   Perhitungan frekuensi term (`TF`) per kalimat (`compute_tf`) sebagai bobot.
+9.   Penentuan dimensi vektor `b` (baku 64 bit, dapat diubah ke 32/128 bit) dan
+     konversi hash tiap shingle ke bilangan biner tepat `b` bit (`int_to_binary`).
+10.  Akumulasi vektor `v` berdimensi `b`: `+TF` jika bit hash adalah `1`, dan
+     `-TF` jika bit hash adalah `0` (`compute_accumulation_vector`).
+11.  Pembentukan fingerprint kalimat: komponen vektor `<= 0` menjadi `0`, dan
+     komponen `> 0` menjadi `1` (`vector_to_fingerprint`).
+12.  Penyimpanan fingerprint tiap kalimat (`SentenceFingerprint`) dan perhitungan
+     jarak Hamming antarkalimat Dok A vs Dok B via operasi XOR (`fp_a ^ fp_b`).
+13.  Perhitungan jumlah bit `1` pada hasil XOR menggunakan fungsi bawaan Python
+     (`bin(xor_val).count("1")` agar kompatibel di Python 3.8, 3.9, dan 3.10+).
+14.  Operasi 2 shift ke kanan (`2 >> B`), pembaruan nilai desimal, dan perhitungan
+     ulang jarak Hamming (`shift_right_bits`, `apply_right_shift`, dan
+     `compute_shift_and_sort_stage`). Mendukung mode baku **Rotasi Kanan 2-Bit
+     (Circular Right Shift — standar tabel terurut Simhash)** agar seluruh `b` bit
+     tetap utuh, serta opsi **Shift Logis Kanan (`B >> 2`)** di antarmuka.
+15.  Pengurutan nilai desimal dari kecil ke tinggi, pembaruan indeks (`1..N` per
+     dokumen dan `1..(N_A+N_B)` pada tabel gabungan), lalu perhitungan ulang jarak
+     Hamming baik antar tetangga berdekatan pada tabel terurut maupun seluruh
+     pasangan Dok A x Dok B (`sort_and_reindex_fingerprints`).
+16.  Klasifikasi pasangan kalimat mirip berdasarkan aturan ambang baku
+     `Jarak Hamming < K` (sesuai redaksi PDF "kurang dari nilai ambang", baku
+     `K = 4` untuk jarak 0–3 bit), disertai opsi inklusif `<= K`.
+17.  Bonus 5%: perhitungan persentase kemiripan dokumen berbasis jumlah pasangan
+     kalimat berjarak Hamming minimal dengan pencocokan satu-ke-satu.
 
-1. Normalisasi teks: seluruh huruf diubah menjadi huruf kecil (lowercase) dan
-   spasi berlebih dirapikan. Tidak dilakukan stemming maupun penghapusan stopword.
-2. Segmentasi kalimat: dokumen bersih dipecah menjadi kalimat utuh dengan menjaga
-   keutuhan tanda kutip (mis. kutipan langsung dan kutipan multi-baris) serta
-   tidak memutus titik pada domain situs (mis. `harianjogja.com`).
-3. Pemberian ID kalimat: setiap kalimat diberi ID unik berformat `D1-K1`, `D1-K2`,
-   dan seterusnya.
-4. Pembentukan shingle: setiap kalimat dipecah menjadi shingle unigram/token
-   alfanumerik `[a-z0-9]+` (baku). Tersedia pula opsi `Unigram + Bigram` di
-   antarmuka untuk perbandingan.
-5. Pembobotan TF: frekuensi kemunculan tiap shingle di dalam kalimat dihitung
-   sebagai bobot Term Frequency (TF).
-6. Hash deterministik 64-bit: setiap shingle di-hash menggunakan SHA-256 (UTF-8),
-   lalu dipotong mengambil 64 bit paling signifikan (8 byte pertama). Hash ini
-   konsisten antarproses (berbeda dengan fungsi `hash()` bawaan Python).
-7. Representasi biner: nilai hash 64-bit diubah menjadi string biner sepanjang
-   tepat 64 karakter (`0` dan `1`).
-8. Vektor akumulasi: dibuat vektor berukuran 64 bernilai awal 0. Untuk setiap
-   shingle dengan bobot TF, jika bit ke-i adalah `1` maka `vektor[i] += TF`,
-   sedangkan jika bit ke-i adalah `0` maka `vektor[i] -= TF`.
-9. Pembentukan fingerprint: setiap komponen vektor yang bernilai positif (`> 0`)
-   menjadi bit `1`, sedangkan nol atau negatif (`<= 0`) menjadi bit `0`. Hasil
-   disimpan dalam bentuk biner 64-bit dan nilai integer desimal.
-10. Penyimpanan: fingerprint biner, fingerprint desimal, ID kalimat, teks asli,
-    dan rincian perhitungan disimpan dalam objek `SentenceFingerprint`.
-11. Perbandingan pasangan kalimat: setiap kalimat Dokumen A dibandingkan dengan
-    setiap kalimat Dokumen B (`N_A x N_B` pasangan).
-12. Jarak Hamming: dihitung dengan operasi XOR (`fp_a ^ fp_b`), lalu menghitung
-    jumlah bit `1` pada hasil XOR tersebut (`bit_count()`).
-13. Aturan ambang: pasangan kalimat ditandai sebagai pasangan kandidat mirip jika
-    memenuhi `Jarak Hamming <= K`, dengan nilai ambang `K` (0..64, baku `3`)
-    dapat diatur langsung melalui antarmuka.
 
-
-7. RUMUS PERSENTASE KEMIRIPAN (BONUS) & KATEGORI
+7. RUMUS PERSENTASE KEMIRIPAN (BONUS LANGKAH 17) & KATEGORI
 --------------------------------------------------------------------------------
 Untuk menghindari penghitungan ulang satu kalimat terhadap banyak kalimat sekaligus,
 program membedakan:
-- Jumlah Pasangan Kandidat : semua pasangan (A_i, B_j) dengan Jarak Hamming <= K.
-- Jumlah Pasangan Cocok Satu-ke-Satu (M): himpunan bagian dari pasangan kandidat
-  yang dipilih secara greedy mulai dari jarak Hamming terkecil, dengan syarat
-  setiap ID kalimat Dokumen A dan Dokumen B hanya digunakan paling banyak satu kali.
-  Dengan demikian selalu berlaku M <= min(N_A, N_B).
+- Pasangan Kandidat : semua pasangan (A_i, B_j) yang memenuhi aturan ambang aktif.
+- Pasangan Cocok Satu-ke-Satu (M): himpunan bagian dari pasangan kandidat yang
+  dipilih secara greedy mulai dari jarak Hamming terkecil, dengan syarat setiap
+  ID kalimat Dokumen A dan Dokumen B dipakai maksimal satu kali (M <= min(N_A, N_B)).
 
 Rumus Persentase Kemiripan Utama (Sørensen-Dice berbasis kalimat 1-ke-1):
 
@@ -165,51 +186,11 @@ Keterangan:
 - Nilai selalu berada pada rentang 0% sampai 100% dan bersifat simetris.
 - Jika N_A = 0 atau N_B = 0 (dokumen kosong), persentase ditetapkan 0.00%.
 
-Metrik pendukung yang turut ditampilkan (tidak menggantikan rumus utama):
+Metrik pendukung:
 - Cakupan Dokumen A (%) = (M / N_A) * 100%
 - Cakupan Dokumen B (%) = (M / N_B) * 100%
 
-Kategori Kemiripan (PILIHAN IMPLEMENTASI — BUKAN KETENTUAN RESMI DOSEN):
-- Duplikat         : >= 80%  (dapat diubah di sidebar)
-- Hampir Duplikat  : 30% s.d. < 80% (dapat diubah di sidebar)
-- Kemiripan Rendah : < 30%   (dapat diubah di sidebar)
-
-Kategori ini hanya label bantu interpretasi dan bukan vonis plagiarisme.
-
-
-8. ASUMSI IMPLEMENTASI & BAGIAN YANG PERLU DIKONFIRMASI KE DOSEN
---------------------------------------------------------------------------------
-Saat proyek ini dikerjakan, file PDF panduan tugas maupun materi kuliah TIDAK
-ditemukan di dalam folder proyek (hanya terdapat `dokumen1.txt` s.d. `dokumen5.txt`).
-Oleh karena itu, beberapa hal berikut dicatat sebagai asumsi implementasi dan
-HARUS dikonfirmasi kepada dosen sebelum menyatakan seluruh ketentuan panduan terpenuhi:
-
-1. Variasi Shingle (Unigram vs Unigram + Bigram):
-   - Mode baku menggunakan Unigram sesuai daftar langkah wajib.
-   - Opsi `Unigram + Bigram` tetap disediakan di antarmuka untuk perbandingan.
-   - Perlu konfirmasi dosen apakah penilaian akhir mewajibkan unigram saja atau
-     gabungan unigram + bigram.
-
-2. Notasi Shift Kanan "2 >> B" dan Pengurutan Nilai Desimal:
-   - Tanpa melihat PDF panduan / slide kuliah asli, notasi "2 >> B" bersifat ambigu
-     (tidak diketahui secara pasti apakah yang dimaksud adalah pergeseran bit,
-     rotasi blok bit untuk pencarian tabel Simhash multi-tabel, atau salah ketik
-     urutan operand).
-   - Program TIDAK menebak bahwa "2 >> B" pasti berarti `fingerprint >> 2`.
-   - Fingerprint 64-bit asli (biner dan desimal) beserta perhitungan jarak Hamming
-     dasarnya dipertahankan utuh agar selalu dapat diverifikasi.
-   - Fitur pengurutan tabel berdasarkan nilai desimal disediakan sebagai opsi
-     tampilan tanpa mengubah nilai fingerprint asli.
-
-3. Aturan Tanda Ambang (`<= K` vs `< K`):
-   - Implementasi memakai `Jarak Hamming <= K` agar nilai `K = 0` tetap dapat
-     mencocokkan kalimat identik (jarak 0). Jika dosen menghendaki strictly `< K`,
-     perlu konfirmasi atau penyesuaian nilai ambang.
-
-4. Pemisahan Subjudul Bagian dan Subjudul Tajuk:
-   - Pada `dokumen2.txt` (Tirto), baris ringkasan di bawah judul sebelum byline
-     penulis/tanggal dipisahkan sebagai `subjudul` pada metadata, dan subjudul
-     bagian (`Penelusuran Fakta`, `Kesimpulan`) dipisahkan sebagai elemen non-isi
-     sebagaimana label `Penjelasan:` pada `dokumen1.txt`.
-   - Pada `dokumen1.txt`–`dokumen5.txt`, seluruh kalimat isi dan kutipan asli
-     dipertahankan apa adanya tanpa diubah.
+Batas Kategori Kemiripan Baku (dapat disesuaikan di sidebar):
+- Duplikat         : >= 80%
+- Hampir Duplikat  : 30% s.d. < 80%
+- Kemiripan Rendah : < 30%

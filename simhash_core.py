@@ -1,29 +1,26 @@
 """
-Implementasi algoritma Simhash 64-bit dari nol (tanpa library Simhash eksternal)
-untuk Tugas A Forensic Text.
+Implementasi algoritma Simhash dari nol (tanpa library Simhash eksternal)
+untuk Tugas A Forensic Text (IT9443).
 
-Langkah yang diimplementasikan:
-- Langkah 1  : Normalisasi huruf kecil (memanggil modul text_processing)
-- Langkah 2  : Segmentasi dokumen menjadi kalimat
-- Langkah 3  : Pemberian ID kalimat (D1-K1, D1-K2, dst.)
-- Langkah 4  : Pembentukan shingle unigram (dan opsi unigram + bigram)
-- Langkah 5  : Perhitungan frekuensi shingle dalam kalimat sebagai bobot TF
-- Langkah 6  : Hash deterministik menggunakan SHA-256 yang dipotong menjadi 64 bit
-- Langkah 7  : Konversi hash menjadi representasi biner 64 bit dengan panjang tetap
-- Langkah 8  : Pembentukan vektor akumulasi (+TF jika bit 1, -TF jika bit 0)
-- Langkah 9  : Pembentukan fingerprint (komponen > 0 menjadi 1, <= 0 menjadi 0)
-- Langkah 10 : Penyimpanan fingerprint beserta ID dan teks kalimatnya
-- Langkah 12 : Perhitungan jarak Hamming menggunakan operasi XOR dan jumlah bit 1
-
-Catatan terkait instruksi ambigu pada panduan:
-- Fingerprint 64-bit asli (biner & desimal) serta jarak Hamming dasarnya selalu
-  dipertahankan utuh tanpa operasi shift "2 >> B" yang belum terkonfirmasi maknanya.
+Langkah yang diimplementasikan (mengikuti Subbab 1.3 Panduan Tugas A):
+- Langkah 4  : Normalisasi huruf kecil (memanggil modul text_processing)
+- Langkah 5  : Segmentasi dokumen menjadi kalimat & pemberian ID (D1-K1, D1-K2, dst.)
+- Langkah 6  : Pembentukan shingle unigram (serta opsi unigram + bigram sesuai Langkah 9)
+- Langkah 7  : Hash deterministik unik dalam desimal (SHA-256 dipotong b bit)
+- Langkah 8  : Perhitungan frekuensi shingle (TF) sebagai bobot vektor
+- Langkah 9  : Konversi hash menjadi representasi biner dengan dimensi b bit (baku: 64 bit)
+- Langkah 10 : Pembentukan vektor akumulasi (+TF jika bit 1, -TF jika bit 0)
+- Langkah 11 : Pembentukan fingerprint (komponen > 0 menjadi 1, <= 0 menjadi 0)
+- Langkah 12 : Penyimpanan fingerprint & perhitungan jarak Hamming via operasi XOR
+- Langkah 13 : Perhitungan jumlah bit 1 dari hasil XOR (fungsi bawaan Python)
+- Langkah 14 : Operasi 2 shift ke kanan (2 >> B), update bilangan desimal, & hitung ulang Hamming
+- Langkah 15 : Sortir nilai desimal kecil ke tinggi, update indeks, & hitung ulang Hamming
 """
 
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 import hashlib
 from typing import Dict, List, Tuple
 
@@ -31,6 +28,21 @@ from text_processing import create_shingles, normalize_text, segment_sentences
 
 
 BIT_LENGTH_DEFAULT = 64
+DEFAULT_SHIFT_BITS = 2
+SHIFT_MODE_CIRCULAR = "circular"
+SHIFT_MODE_LOGICAL = "logical"
+VALID_SHIFT_MODES = (SHIFT_MODE_CIRCULAR, SHIFT_MODE_LOGICAL)
+
+
+def count_set_bits(value: int) -> int:
+    """
+    Langkah 13: Menghitung jumlah bit bernilai '1' pada integer non-negatif.
+    Menggunakan `bin(value).count("1")` agar kompatibel di Python 3.8, 3.9,
+    maupun 3.10+ (tidak bergantung pada `int.bit_count()`).
+    """
+    if value < 0:
+        raise ValueError("Nilai integer untuk perhitungan bit harus non-negatif.")
+    return bin(value).count("1")
 
 
 @dataclass
@@ -45,7 +57,7 @@ class TokenHashDetail:
 
 @dataclass
 class SentenceFingerprint:
-    """Representasi lengkap satu kalimat beserta hasil Simhash-nya (Langkah 10)."""
+    """Representasi lengkap satu kalimat beserta hasil Simhash-nya (Langkah 11–12)."""
 
     sentence_id: str
     doc_id: str
@@ -61,6 +73,21 @@ class SentenceFingerprint:
     fingerprint_dec: int
     bit_length: int = BIT_LENGTH_DEFAULT
     has_tokens: bool = True
+
+
+@dataclass
+class ShiftedSentenceFingerprint:
+    """
+    Representasi fingerprint kalimat setelah Langkah 14 (operasi 2 shift ke kanan)
+    dan Langkah 15 (sortir nilai desimal kecil ke tinggi + update indeks).
+    """
+
+    base: SentenceFingerprint
+    shift_bits: int
+    shift_mode: str
+    shifted_bin: str
+    shifted_dec: int
+    sorted_index: int
 
 
 def compute_tf(shingles: List[str]) -> Dict[str, int]:
@@ -226,18 +253,123 @@ def compute_hamming_details(
     bit_length: int = BIT_LENGTH_DEFAULT,
 ) -> Tuple[int, int, str]:
     """
-    Langkah 12: Menghitung jarak Hamming antara dua fingerprint menggunakan:
+    Langkah 12 & 13: Menghitung jarak Hamming antara dua fingerprint menggunakan:
     1. Operasi XOR bit-demi-bit (`fp_a ^ fp_b`) -> bit bernilai 1 jika kedua bit berbeda.
-    2. Menghitung jumlah bit '1' pada hasil XOR.
+    2. Menghitung jumlah bit '1' pada hasil XOR (kompatibel Python 3.8+).
 
     Mengembalikan tuple (jarak_hamming, nilai_xor_desimal, string_xor_biner).
     """
     xor_val = fp_a ^ fp_b
     xor_bin = int_to_binary(xor_val, bit_length=bit_length)
-    distance = xor_val.bit_count()
+    distance = count_set_bits(xor_val)
     return distance, xor_val, xor_bin
 
 
 def hamming_distance(fp_a: int, fp_b: int) -> int:
     """Fungsi ringkas untuk menghitung jarak Hamming dua fingerprint integer."""
-    return (fp_a ^ fp_b).bit_count()
+    return count_set_bits(fp_a ^ fp_b)
+
+
+def shift_right_bits(
+    fingerprint_dec: int,
+    shift_bits: int = DEFAULT_SHIFT_BITS,
+    bit_length: int = BIT_LENGTH_DEFAULT,
+    shift_mode: str = SHIFT_MODE_CIRCULAR,
+) -> Tuple[str, int]:
+    """
+    Langkah 14: Melakukan operasi shift ke kanan sebanyak `shift_bits` (baku: 2 bit,
+    sesuai notasi panduan `2 >> B`) lalu memperbarui representasi biner dan desimalnya.
+
+    Mode yang didukung:
+    - "circular" (baku, standar tabel terurut Simhash Manku/Charikar):
+      rotasi bit ke kanan sebesar `shift_bits` — bit paling kanan berpindah ke paling kiri
+      sehingga seluruh `bit_length` bit tetap utuh dan nilai desimal berubah untuk keperluan
+      pengurutan tabel (Langkah 15).
+    - "logical" (shift kanan logis `B >> shift_bits`):
+      menggeser bit ke kanan dan mengisi bit paling kiri dengan '0' (2 LSB terbuang),
+      sehingga nilai desimal menjadi `fingerprint_dec // (2 ** shift_bits)`.
+
+    Mengembalikan tuple (shifted_bin, shifted_dec).
+    """
+    if bit_length <= 0 or bit_length > 256:
+        raise ValueError("bit_length harus berada pada rentang 1 sampai 256.")
+    if shift_bits < 0 or shift_bits > bit_length:
+        raise ValueError(f"shift_bits harus berada pada rentang 0 sampai {bit_length}.")
+    if shift_mode not in VALID_SHIFT_MODES:
+        raise ValueError(
+            f"shift_mode tidak dikenal: {shift_mode!r}. Gunakan salah satu dari {VALID_SHIFT_MODES}."
+        )
+
+    mask = (1 << bit_length) - 1
+    val = fingerprint_dec & mask
+
+    if shift_bits == 0:
+        shifted_dec = val
+    elif shift_mode == SHIFT_MODE_CIRCULAR:
+        eff_shift = shift_bits % bit_length
+        if eff_shift == 0:
+            shifted_dec = val
+        else:
+            low_bits = val & ((1 << eff_shift) - 1)
+            shifted_dec = ((val >> eff_shift) | (low_bits << (bit_length - eff_shift))) & mask
+    else:
+        shifted_dec = val >> shift_bits
+
+    shifted_bin = int_to_binary(shifted_dec, bit_length=bit_length)
+    return shifted_bin, shifted_dec
+
+
+def apply_right_shift(
+    sentences: List[SentenceFingerprint],
+    shift_bits: int = DEFAULT_SHIFT_BITS,
+    shift_mode: str = SHIFT_MODE_CIRCULAR,
+) -> List[ShiftedSentenceFingerprint]:
+    """
+    Langkah 14: Menerapkan operasi 2 shift ke kanan (`2 >> B`) dan memperbarui nilai
+    desimal pada seluruh fingerprint kalimat dalam satu daftar.
+    """
+    shifted_list: List[ShiftedSentenceFingerprint] = []
+    for sent in sentences:
+        shifted_bin, shifted_dec = shift_right_bits(
+            fingerprint_dec=sent.fingerprint_dec,
+            shift_bits=shift_bits,
+            bit_length=sent.bit_length,
+            shift_mode=shift_mode,
+        )
+        shifted_list.append(
+            ShiftedSentenceFingerprint(
+                base=sent,
+                shift_bits=shift_bits,
+                shift_mode=shift_mode,
+                shifted_bin=shifted_bin,
+                shifted_dec=shifted_dec,
+                sorted_index=sent.index,
+            )
+        )
+    return shifted_list
+
+
+def sort_and_reindex_fingerprints(
+    shifted_sentences: List[ShiftedSentenceFingerprint],
+) -> List[ShiftedSentenceFingerprint]:
+    """
+    Langkah 15: Mengurutkan fingerprint berdasarkan nilai desimal hasil shift dari kecil
+    ke tinggi (ascending), lalu memperbarui indeks (1, 2, ..., N) sesuai urutan baru.
+    """
+    ordered = sorted(
+        shifted_sentences,
+        key=lambda item: (item.shifted_dec, item.base.doc_id, item.base.index),
+    )
+    reindexed: List[ShiftedSentenceFingerprint] = []
+    for new_idx, item in enumerate(ordered, start=1):
+        reindexed.append(
+            ShiftedSentenceFingerprint(
+                base=item.base,
+                shift_bits=item.shift_bits,
+                shift_mode=item.shift_mode,
+                shifted_bin=item.shifted_bin,
+                shifted_dec=item.shifted_dec,
+                sorted_index=new_idx,
+            )
+        )
+    return reindexed
